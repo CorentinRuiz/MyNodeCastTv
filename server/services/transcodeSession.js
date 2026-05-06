@@ -203,12 +203,14 @@ class TranscodeSession extends EventEmitter {
             '-reconnect_delay_max', '3'
         );
 
-        args.push('-i', this.url);
-
-        // Add seek offset if specified (as output option to avoid Range requests)
+        // For VOD seeking, put -ss before -i so FFmpeg can jump near the target
+        // before decoding. Output-side -ss waits until the offset is decoded and
+        // can leave the player loading with no HLS segments for a long time.
         if (this.options.seekOffset > 0) {
             args.push('-ss', String(this.options.seekOffset));
         }
+
+        args.push('-i', this.url);
 
         // Map streams
         args.push('-map', '0:v:0');

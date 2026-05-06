@@ -87,6 +87,7 @@ function analyzeProbeResult(probeResult, url) {
     const videoCodec = videoStream?.codec_name?.toLowerCase() || 'unknown';
     const audioCodec = audioStream?.codec_name?.toLowerCase() || 'unknown';
     const container = format.format_name?.toLowerCase() || 'unknown';
+    const duration = getProbeDuration(format, videoStream, audioStream);
 
     // Check codec compatibility
     const videoOk = BROWSER_VIDEO_CODECS.some(c => videoCodec.includes(c));
@@ -128,6 +129,7 @@ function analyzeProbeResult(probeResult, url) {
     return {
         video: videoCodec,
         audio: audioCodec,
+        duration: duration,
         width: videoStream?.width || 0,
         height: videoStream?.height || 0,
         audioChannels: audioStream?.channels || 0, // For Smart Audio Copy
@@ -137,6 +139,23 @@ function analyzeProbeResult(probeResult, url) {
         needsTranscode: needsTranscode,
         subtitles: subtitles
     };
+}
+
+function getProbeDuration(format, videoStream, audioStream) {
+    const candidates = [
+        format?.duration,
+        videoStream?.duration,
+        audioStream?.duration
+    ];
+
+    for (const value of candidates) {
+        const duration = parseFloat(value);
+        if (Number.isFinite(duration) && duration > 0) {
+            return duration;
+        }
+    }
+
+    return 0;
 }
 
 router.get('/', async (req, res) => {
@@ -154,6 +173,7 @@ router.get('/', async (req, res) => {
         return res.json({
             video: 'unknown',
             audio: 'unknown',
+            duration: 0,
             container: 'unknown',
             compatible: false,
             needsRemux: false,
@@ -189,6 +209,7 @@ router.get('/', async (req, res) => {
         res.json({
             video: 'unknown',
             audio: 'unknown',
+            duration: 0,
             container: 'unknown',
             compatible: false,
             needsRemux: false,

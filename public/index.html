@@ -756,6 +756,18 @@
                 </div>
               </div>
               <p class="hint" style="margin-bottom: var(--space-sm);">✓ Checked = Visible, ☐ Unchecked = Hidden</p>
+              <div class="content-keyword-filter">
+                <div class="content-keyword-copy">
+                  <strong>Keyword selection</strong>
+                  <span>Examples: FR contains, /NETFLIX starts with, /FR/ exact word.</span>
+                </div>
+                <div class="content-keyword-controls">
+                  <input type="text" id="content-keywords" class="search-input"
+                    placeholder="/FR/, /NETFLIX, FRENCH">
+                  <button class="btn btn-sm btn-secondary" id="content-apply-keywords">Apply Keywords</button>
+                </div>
+                <span class="content-keyword-status" id="content-keyword-status"></span>
+              </div>
               <div id="content-tree" class="content-tree">
                 <p class="hint">Select a source to view groups and channels</p>
               </div>
@@ -1097,6 +1109,7 @@
   <!-- JavaScript -->
   <script src="/js/icons.js"></script>
   <script src="/js/api.js?v=2"></script>
+  <script src="/js/contentVariants.js?v=1"></script>
   <script src="/js/components/VideoPlayer.js?v=2"></script>
   <script src="/js/components/ChannelList.js?v=3"></script>
   <script src="/js/components/SourceManager.js?v=2"></script>

@@ -230,21 +230,21 @@ class SeriesPage {
     }
 
     filterAndRender() {
-        const searchTerm = this.searchInput?.value?.toLowerCase() || '';
+        const searchTerm = this.searchInput?.value || '';
+        const groupedSeries = ContentVariants.buildGroups(this.seriesList, { idField: 'series_id' });
 
-        this.filteredSeries = this.seriesList.filter(s => {
+        this.filteredSeries = groupedSeries.filter(s => {
             // Filter by favorites if enabled
             if (this.showFavoritesOnly) {
-                const favKey = `${s.sourceId}:${s.series_id}`;
-                if (!this.favoriteIds.has(favKey)) return false;
+                if (!ContentVariants.hasFavorite(s, this.favoriteIds, 'series_id')) return false;
             }
-            if (searchTerm && !s.name?.toLowerCase().includes(searchTerm)) {
+            if (!ContentVariants.matchesSearch(s, searchTerm)) {
                 return false;
             }
             return true;
         });
 
-        console.log(`[Series] Displaying ${this.filteredSeries.length} of ${this.seriesList.length} series`);
+        console.log(`[Series] Displaying ${this.filteredSeries.length} groups from ${this.seriesList.length} series`);
 
         this.currentBatch = 0;
         this.container.innerHTML = '';
@@ -291,13 +291,16 @@ class SeriesPage {
             const poster = series.cover || '/img/placeholder.png';
             const year = series.year || series.releaseDate?.substring(0, 4) || '';
             const rating = series.rating ? `${Icons.star} ${series.rating}` : '';
+            const displayName = series.displayName || series.name;
+            const variantCount = series.variants?.length || 1;
 
-            const isFav = this.favoriteIds.has(`${series.sourceId}:${series.series_id}`);
+            const isFav = ContentVariants.hasFavorite(series, this.favoriteIds, 'series_id');
 
             card.innerHTML = `
                 <div class="series-poster">
-                    <img src="${poster}" alt="${series.name}" 
+                    <img src="${poster}" alt="${displayName}" 
                          onerror="this.onerror=null;this.src='/img/placeholder.png'" loading="lazy">
+                    ${variantCount > 1 ? `<div class="variant-count-badge">${variantCount} versions</div>` : ''}
                     <div class="series-play-overlay">
                         <span class="play-icon">${Icons.play}</span>
                     </div>
@@ -306,7 +309,7 @@ class SeriesPage {
                     </button>
                 </div>
                 <div class="series-card-info">
-                    <div class="series-title">${series.name}</div>
+                    <div class="series-title">${displayName}</div>
                     <div class="series-meta">
                         ${year ? `<span>${year}</span>` : ''}
                         ${rating ? `<span>${rating}</span>` : ''}
@@ -320,7 +323,7 @@ class SeriesPage {
                     this.toggleFavorite(series, btn);
                     e.stopPropagation();
                 } else {
-                    this.showSeriesDetails(series);
+                    this.selectAndShowSeries(series);
                 }
             });
             fragment.appendChild(card);
@@ -340,6 +343,15 @@ class SeriesPage {
         if (end >= this.filteredSeries.length && loader) {
             loader.style.display = 'none';
         }
+    }
+
+    selectAndShowSeries(series) {
+        if (!series.variants || series.variants.length <= 1) {
+            this.showSeriesDetails(series);
+            return;
+        }
+
+        ContentVariants.showPicker(series, 'Choose series version', selected => this.showSeriesDetails(selected));
     }
 
     async showSeriesDetails(series) {
@@ -463,34 +475,35 @@ class SeriesPage {
     }
 
     async toggleFavorite(series, btn) {
-        const favKey = `${series.sourceId}:${series.series_id}`;
-        const isFav = this.favoriteIds.has(favKey);
+        const variants = series.variants || [series];
+        const isFav = ContentVariants.hasFavorite(series, this.favoriteIds, 'series_id');
         const iconSpan = btn.querySelector('.fav-icon');
 
         try {
             // Optimistic update
             if (isFav) {
-                this.favoriteIds.delete(favKey);
+                variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.series_id}`));
                 btn.classList.remove('active');
                 btn.title = 'Add to Favorites';
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
-                await API.favorites.remove(series.sourceId, series.series_id, 'series');
+                await Promise.all(variants.map(variant => API.favorites.remove(variant.sourceId, variant.series_id, 'series').catch(() => null)));
             } else {
-                this.favoriteIds.add(favKey);
+                const preferred = series.variants?.[0] || series;
+                this.favoriteIds.add(`${preferred.sourceId}:${preferred.series_id}`);
                 btn.classList.add('active');
                 btn.title = 'Remove from Favorites';
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
-                await API.favorites.add(series.sourceId, series.series_id, 'series');
+                await API.favorites.add(preferred.sourceId, preferred.series_id, 'series');
             }
         } catch (err) {
             console.error('Error toggling favorite:', err);
             // Revert on error
             if (isFav) {
-                this.favoriteIds.add(favKey);
+                variants.forEach(variant => this.favoriteIds.add(`${variant.sourceId}:${variant.series_id}`));
                 btn.classList.add('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
             } else {
-                this.favoriteIds.delete(favKey);
+                variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.series_id}`));
                 btn.classList.remove('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
             }

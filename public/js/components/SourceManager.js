@@ -529,6 +529,7 @@ class SourceManager {
         // Show All / Hide All buttons
         document.getElementById('content-show-all')?.addEventListener('click', () => this.setAllVisibility(true));
         document.getElementById('content-hide-all')?.addEventListener('click', () => this.setAllVisibility(false));
+        document.getElementById('content-apply-keywords')?.addEventListener('click', () => this.applyKeywordSelection());
 
         // Save Changes button
         document.getElementById('content-save')?.addEventListener('click', () => this.saveContentChanges());
@@ -547,6 +548,12 @@ class SourceManager {
                 searchInput.value = '';
                 this.searchQuery = '';
                 this.renderTree();
+            }
+        });
+
+        document.getElementById('content-keywords')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                this.applyKeywordSelection();
             }
         });
     }
@@ -680,6 +687,150 @@ class SourceManager {
         } catch (err) {
             console.error('Error loading content tree:', err);
             this.contentTree.innerHTML = '<p class="hint" style="color: var(--color-error);">Error loading content</p>';
+        }
+    }
+
+    /**
+     * Parse comma/semicolon separated keyword rules from the content keyword input.
+     * FR = contains, /NETFLIX = starts with, NETFLIX/ = ends with, /FR/ = exact word.
+     */
+    getContentKeywords() {
+        const input = document.getElementById('content-keywords');
+        if (!input) return [];
+
+        return input.value
+            .split(/[,;]+/)
+            .map(rawKeyword => this.parseKeywordRule(rawKeyword))
+            .filter(Boolean);
+    }
+
+    normalizeKeywordText(value) {
+        return String(value || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    parseKeywordRule(rawKeyword) {
+        const raw = String(rawKeyword || '').trim();
+        if (!raw) return null;
+
+        const startsWithSlash = raw.startsWith('/');
+        const endsWithSlash = raw.endsWith('/') && raw.length > 1;
+        const value = this.normalizeKeywordText(raw.replace(/^\/|\/$/g, ''));
+
+        if (!value) return null;
+
+        if (startsWithSlash && endsWithSlash) {
+            return { mode: 'word', value };
+        }
+
+        if (startsWithSlash) {
+            return { mode: 'startsWith', value };
+        }
+
+        if (endsWithSlash) {
+            return { mode: 'endsWith', value };
+        }
+
+        return { mode: 'contains', value };
+    }
+
+    /**
+     * Select only groups/categories matching the entered keywords.
+     * This updates local state only; users still confirm with Save Changes.
+     */
+    applyKeywordSelection() {
+        const status = document.getElementById('content-keyword-status');
+        const keywordRules = this.getContentKeywords();
+
+        if (!this.treeData?.groups?.length) {
+            if (status) status.textContent = 'Load a source first.';
+            return;
+        }
+
+        if (!keywordRules.length) {
+            if (status) status.textContent = 'Enter at least one keyword.';
+            return;
+        }
+
+        const matchesKeyword = (name) => {
+            const normalized = this.normalizeKeywordText(name);
+            const words = normalized.split(' ').filter(Boolean);
+
+            return keywordRules.some(rule => {
+                if (rule.mode === 'word') {
+                    return words.includes(rule.value);
+                }
+
+                if (rule.mode === 'startsWith') {
+                    return normalized.startsWith(rule.value);
+                }
+
+                if (rule.mode === 'endsWith') {
+                    return normalized.endsWith(rule.value);
+                }
+
+                return normalized.includes(rule.value);
+            });
+        };
+
+        let visibleCount = 0;
+        let hiddenCount = 0;
+
+        this.treeData.groups.forEach(group => {
+            let groupItemType = 'group';
+            if (this.treeData.type === 'movies') {
+                groupItemType = 'vod_category';
+            } else if (this.treeData.type === 'series') {
+                groupItemType = 'series_category';
+            }
+
+            if (this.treeData.type === 'channels') {
+                const groupMatches = matchesKeyword(group.name);
+
+                if (group.categoryId) {
+                    const groupKey = `${groupItemType}:${group.categoryId}`;
+                    if (groupMatches) {
+                        this.hiddenSet.delete(groupKey);
+                    } else {
+                        this.hiddenSet.add(groupKey);
+                    }
+                }
+
+                group.items.forEach(item => {
+                    const key = `${item.type}:${item.id}`;
+                    if (groupMatches) {
+                        this.hiddenSet.delete(key);
+                        visibleCount++;
+                    } else {
+                        this.hiddenSet.add(key);
+                        hiddenCount++;
+                    }
+                });
+
+                return;
+            }
+
+            group.items.forEach(item => {
+                const key = `${item.type}:${item.id}`;
+                if (matchesKeyword(item.name)) {
+                    this.hiddenSet.delete(key);
+                    visibleCount++;
+                } else {
+                    this.hiddenSet.add(key);
+                    hiddenCount++;
+                }
+            });
+        });
+
+        this.renderTree();
+
+        if (status) {
+            status.textContent = `${visibleCount} selected, ${hiddenCount} hidden. Save to apply.`;
         }
     }
 

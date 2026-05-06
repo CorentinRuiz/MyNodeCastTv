@@ -32,7 +32,7 @@ class WatchPage {
         this.fullscreenBtn = document.getElementById('watch-fullscreen');
         this.progressSlider = document.getElementById('watch-progress');
         this.timeCurrent = document.getElementById('watch-time-current');
-        this.timeTotal = document.getElementById('watch-time-total');
+        this.timeTotal = this.ensureTimeTotalElement();
         this.scrollHint = document.getElementById('watch-scroll-hint');
         this.loadingSpinner = document.getElementById('watch-loading');
 
@@ -73,12 +73,18 @@ class WatchPage {
         this.hls = null;
         this.content = null;
         this.contentType = null; // 'movie' or 'series'
+        this.sourceUrl = null;
+        this.expectedDuration = 0;
+        this.playbackOffset = 0;
+        this.isRestartingSeek = false;
         this.seriesInfo = null;
         this.currentSeason = null;
         this.currentEpisode = null;
         this.isFavorite = false;
         this.returnPage = null;
         this.captionsMenuOpen = false;
+        this.isSeeking = false;
+        this.episodesDrawerOpen = false;
 
         // Overlay timer
         this.overlayTimeout = null;
@@ -180,11 +186,27 @@ class WatchPage {
         });
 
         // Progress bar
-        this.progressSlider?.addEventListener('input', (e) => this.seek(e.target.value));
+        this.progressSlider?.addEventListener('input', (e) => {
+            this.isSeeking = true;
+            this.updateProgressPreview(e.target.value);
+        });
+        this.progressSlider?.addEventListener('change', (e) => {
+            this.seek(e.target.value);
+            this.isSeeking = false;
+        });
+        this.progressSlider?.addEventListener('pointerdown', () => {
+            this.isSeeking = true;
+            this.showOverlay();
+        });
+        this.progressSlider?.addEventListener('pointerup', (e) => {
+            this.seek(e.target.value);
+            this.isSeeking = false;
+        });
 
         // Video events
         this.video?.addEventListener('timeupdate', () => this.updateProgress());
         this.video?.addEventListener('loadedmetadata', () => this.onMetadataLoaded());
+        this.video?.addEventListener('durationchange', () => this.updateDurationFromVideo());
         this.video?.addEventListener('play', () => this.onPlay());
         this.video?.addEventListener('pause', () => this.onPause());
         this.video?.addEventListener('ended', () => this.onEnded());
@@ -204,6 +226,7 @@ class WatchPage {
                 this.togglePlay();
             }
         });
+        watchSection?.addEventListener('dblclick', (e) => this.handleDoubleClickSeek(e));
 
         // Keyboard shortcuts
         document.addEventListener('keydown', (e) => this.handleKeyboard(e));
@@ -238,6 +261,69 @@ class WatchPage {
                 this.scrollHint?.classList.remove('hidden');
             }
         });
+
+        this.initStreamingUi();
+    }
+
+    ensureTimeTotalElement() {
+        let timeTotal = document.getElementById('watch-time-total');
+        if (timeTotal) return timeTotal;
+
+        const progressContainer = document.querySelector('#page-watch .watch-progress-container');
+        if (!progressContainer) return null;
+
+        timeTotal = document.createElement('span');
+        timeTotal.id = 'watch-time-total';
+        timeTotal.className = 'watch-time';
+        timeTotal.textContent = '0:00';
+        progressContainer.appendChild(timeTotal);
+
+        return timeTotal;
+    }
+
+    initStreamingUi() {
+        const watchSection = document.querySelector('.watch-video-section');
+        const controls = document.querySelector('#page-watch .watch-controls');
+
+        if (!watchSection || !controls) return;
+
+        this.episodesToggleBtn = document.createElement('button');
+        this.episodesToggleBtn.type = 'button';
+        this.episodesToggleBtn.id = 'watch-episodes-toggle';
+        this.episodesToggleBtn.className = 'watch-btn watch-episodes-toggle hidden';
+        this.episodesToggleBtn.title = 'Episodes';
+        this.episodesToggleBtn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="icon">
+                <path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/>
+            </svg>
+        `;
+        this.episodesToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.toggleEpisodesDrawer();
+        });
+
+        const captionsWrapper = controls.querySelector('.watch-captions-wrapper');
+        controls.insertBefore(this.episodesToggleBtn, captionsWrapper || this.fullscreenBtn);
+
+        this.episodesDrawer = document.createElement('aside');
+        this.episodesDrawer.id = 'watch-episodes-drawer';
+        this.episodesDrawer.className = 'watch-episodes-drawer hidden';
+        this.episodesDrawer.innerHTML = `
+            <div class="watch-episodes-drawer-header">
+                <div>
+                    <p class="watch-drawer-label">Episodes</p>
+                    <h3 id="watch-drawer-title"></h3>
+                </div>
+                <button type="button" class="watch-btn" id="watch-drawer-close" title="Close">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="icon">
+                        <path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.41L10.59 13.41 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3 1.42 1.42z"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="watch-episodes-drawer-list" id="watch-episodes-drawer-list"></div>
+        `;
+        this.episodesDrawer.querySelector('#watch-drawer-close')?.addEventListener('click', () => this.closeEpisodesDrawer());
+        watchSection.appendChild(this.episodesDrawer);
     }
 
     /**
@@ -254,6 +340,9 @@ class WatchPage {
         this.resumeTime = content.resumeTime || 0;
         this.containerExtension = content.containerExtension || 'mp4';
         this.returnPage = content.type === 'movie' ? 'movies' : 'series';
+        this.nextEpisodeDismissed = false;
+        this.expectedDuration = 0;
+        this.playbackOffset = 0;
 
         // Stop any Live TV playback before starting movie/series
         this.app?.player?.stop?.();
@@ -271,6 +360,7 @@ class WatchPage {
         // Update title bar
         this.titleEl.textContent = content.title || '';
         this.subtitleEl.textContent = content.subtitle || '';
+        this.updateStreamingUiForContent();
 
         // Load video
         await this.loadVideo(streamUrl);
@@ -328,6 +418,7 @@ class WatchPage {
      */
     async startTranscodeSession(url, options = {}) {
         try {
+            this.playbackOffset = Math.max(0, Number(options.seekOffset || this.resumeTime || 0));
             console.log('[WatchPage] Starting HLS transcode session...', options);
             const res = await fetch('/api/transcode/session', {
                 method: 'POST',
@@ -341,10 +432,14 @@ class WatchPage {
             if (!res.ok) throw new Error('Failed to start session');
             const session = await res.json();
             this.currentSessionId = session.sessionId;
+            if (this.playbackOffset > 0) {
+                this.resumeTime = 0;
+            }
             return session.playlistUrl;
         } catch (err) {
             console.error('[WatchPage] Session start failed:', err);
             // Fallback to direct transcode if session fails
+            this.playbackOffset = 0;
             return `/api/transcode?url=${encodeURIComponent(url)}`;
         }
     }
@@ -412,6 +507,7 @@ class WatchPage {
     async loadVideo(url) {
         // Store the URL for copy functionality
         this.currentUrl = url;
+        this.sourceUrl = url;
 
         // Stop any existing playback
         this.stop();
@@ -431,19 +527,14 @@ class WatchPage {
         const looksLikeHls = url.includes('.m3u8') || url.includes('m3u8');
         const isRawTs = url.includes('.ts') && !url.includes('.m3u8');
         const isDirectVideo = url.includes('.mp4') || url.includes('.mkv') || url.includes('.avi');
+        const probePromise = this.fetchProbeInfo(url, settings);
 
         // Priority 0: Auto Transcode (Smart) - probe first, then decide
         if (settings.autoTranscode) {
             console.log('[WatchPage] Auto Transcode enabled. Probing stream...');
             try {
-                const ua = settings.userAgentPreset === 'custom' ? settings.userAgentCustom : settings.userAgentPreset;
-                const probeRes = await fetch(`/api/probe?url=${encodeURIComponent(url)}&ua=${encodeURIComponent(ua || '')}`);
-                const info = await probeRes.json();
-                console.log(`[WatchPage] Probe result: video=${info.video}, audio=${info.audio}, ${info.width}x${info.height}, compatible=${info.compatible}`);
-
-                // Store early probe info for quality display
-                this.currentStreamInfo = info;
-                this.updateQualityBadge();
+                const info = await probePromise;
+                if (!info) throw new Error('Probe returned no data');
 
                 if (info.needsTranscode || settings.upscaleEnabled) {
                     console.log(`[WatchPage] Auto: Using HLS transcode session (${settings.upscaleEnabled ? 'Upscaling' : 'Incompatible audio/video'})`);
@@ -508,9 +599,7 @@ class WatchPage {
             // Probe to get video codec for HEVC tag handling
             let videoCodec = 'unknown';
             try {
-                const ua = settings.userAgentPreset === 'custom' ? settings.userAgentCustom : settings.userAgentPreset;
-                const probeRes = await fetch(`/api/probe?url=${encodeURIComponent(url)}&ua=${encodeURIComponent(ua || '')}`);
-                const info = await probeRes.json();
+                const info = await probePromise;
                 videoCodec = info.video;
             } catch (e) { console.warn('Probe failed for force audio, assuming h264'); }
 
@@ -558,6 +647,22 @@ class WatchPage {
         }
 
         this.setVolumeFromStorage();
+    }
+
+    async fetchProbeInfo(url, settings = {}) {
+        try {
+            const ua = settings.userAgentPreset === 'custom' ? settings.userAgentCustom : settings.userAgentPreset;
+            const probeRes = await fetch(`/api/probe?url=${encodeURIComponent(url)}&ua=${encodeURIComponent(ua || '')}`);
+            if (!probeRes.ok) throw new Error(`Probe failed with ${probeRes.status}`);
+            const info = await probeRes.json();
+
+            console.log(`[WatchPage] Probe result: video=${info.video}, audio=${info.audio}, duration=${info.duration || 0}, ${info.width}x${info.height}, compatible=${info.compatible}`);
+            this.applyProbeInfo(info);
+            return info;
+        } catch (err) {
+            console.warn('[WatchPage] Probe failed:', err.message);
+            return null;
+        }
     }
 
     /**
@@ -614,6 +719,7 @@ class WatchPage {
         const savedVolume = localStorage.getItem('nodecast-volume') || '80';
         this.video.volume = parseInt(savedVolume) / 100;
         if (this.volumeSlider) this.volumeSlider.value = savedVolume;
+        this.updateVolumeUI();
     }
 
     stop() {
@@ -624,6 +730,8 @@ class WatchPage {
         // Cleanup transcode session if exists
         this.stopTranscodeSession();
         this.updateTranscodeStatus('hidden');
+        this.expectedDuration = 0;
+        this.playbackOffset = 0;
 
         // Hide quality badge
         this.currentStreamInfo = null;
@@ -655,14 +763,86 @@ class WatchPage {
     }
 
     skip(seconds) {
-        if (this.video) {
-            this.video.currentTime = Math.max(0, Math.min(this.video.currentTime + seconds, this.video.duration || 0));
-        }
+        const duration = this.getDisplayDuration();
+        const targetTime = Math.max(0, Math.min(this.getDisplayCurrentTime() + seconds, duration || Number.MAX_SAFE_INTEGER));
+        this.seekToDisplayTime(targetTime);
     }
 
     seek(percent) {
-        if (this.video && this.video.duration) {
-            this.video.currentTime = (percent / 100) * this.video.duration;
+        const duration = this.getDisplayDuration();
+        if (!duration) return;
+
+        const targetTime = (percent / 100) * duration;
+        this.progressSlider?.style.setProperty('--progress-percent', `${percent}%`);
+        this.seekToDisplayTime(targetTime);
+    }
+
+    seekToDisplayTime(targetTime) {
+        const duration = this.getDisplayDuration();
+        const clampedTarget = Math.max(0, Math.min(targetTime, duration || Number.MAX_SAFE_INTEGER));
+
+        if (this.currentSessionId && this.sourceUrl && duration) {
+            this.restartTranscodeAt(clampedTarget);
+            return;
+        }
+
+        const localTarget = Math.max(0, clampedTarget - this.playbackOffset);
+        if (this.video) {
+            this.video.currentTime = localTarget;
+        }
+    }
+
+    async restartTranscodeAt(targetTime) {
+        if (this.isRestartingSeek || !this.sourceUrl) return;
+
+        this.isRestartingSeek = true;
+        this.showLoading();
+        this.updateProgressPreview((targetTime / this.getDisplayDuration()) * 100);
+
+        try {
+            const settings = await API.settings.get().catch(() => ({}));
+            const info = this.currentStreamInfo || {};
+            const mustEncode = settings.forceVideoTranscode || settings.upscaleEnabled;
+            const videoMode = mustEncode ? 'encode' : ((info.video && info.video.includes('h264') && !settings.upscaleEnabled) ? 'copy' : 'encode');
+            const statusText = videoMode === 'copy' ? 'Transcoding (Audio)' : (settings.upscaleEnabled ? 'Upscaling' : 'Transcoding (Video)');
+            const statusMode = settings.upscaleEnabled ? 'upscaling' : 'transcoding';
+
+            this.updateTranscodeStatus(statusMode, statusText);
+
+            if (this.hls) {
+                this.hls.destroy();
+                this.hls = null;
+            }
+            if (this.video) {
+                this.video.pause();
+                this.video.src = '';
+                this.video.load();
+            }
+
+            await this.stopTranscodeSession();
+
+            const playlistUrl = await this.startTranscodeSession(this.sourceUrl, {
+                videoMode,
+                seekOffset: targetTime,
+                videoCodec: info.video,
+                audioCodec: info.audio,
+                audioChannels: info.audioChannels
+            });
+
+            if (playlistUrl.includes('.m3u8')) {
+                this.playHls(playlistUrl);
+            } else {
+                this.video.src = playlistUrl;
+                this.video.play().catch(e => {
+                    if (e.name !== 'AbortError') console.error('[WatchPage] Seek fallback autoplay error:', e);
+                });
+            }
+            this.setVolumeFromStorage();
+        } catch (err) {
+            console.error('[WatchPage] Failed to seek transcode session:', err);
+            this.hideLoading();
+        } finally {
+            this.isRestartingSeek = false;
         }
     }
 
@@ -768,18 +948,25 @@ class WatchPage {
     // === UI Updates ===
 
     updateProgress() {
-        if (!this.video || !this.video.duration) return;
+        const duration = this.getDisplayDuration();
+        if (!this.video || !duration) return;
 
-        const percent = (this.video.currentTime / this.video.duration) * 100;
-        this.progressSlider.value = percent;
-        this.timeCurrent.textContent = this.formatTime(this.video.currentTime);
+        const displayTime = Math.min(duration, this.getDisplayCurrentTime());
+        const percent = (displayTime / duration) * 100;
+        if (!this.isSeeking) {
+            this.progressSlider.value = percent;
+            this.progressSlider.style.setProperty('--progress-percent', `${percent}%`);
+        }
+        this.timeCurrent.textContent = this.formatTime(displayTime);
+        if (this.timeTotal) {
+            this.timeTotal.textContent = this.formatTime(duration);
+        }
 
         // Show "Up Next" panel early for series (like streaming services do during credits)
         // Only show if auto-play next episode is enabled
         const autoPlayEnabled = this.app?.player?.settings?.autoPlayNextEpisode;
         if (autoPlayEnabled && this.contentType === 'series' && this.seriesInfo && !this.nextEpisodeShowing && !this.nextEpisodeDismissed) {
-            const duration = this.video.duration;
-            const currentTime = this.video.currentTime;
+            const currentTime = displayTime;
 
             // Only proceed if we have reliable duration data
             if (isFinite(duration) && duration >= 180 && currentTime >= 120) {
@@ -798,9 +985,12 @@ class WatchPage {
     }
 
     onMetadataLoaded() {
+        this.updateDurationFromVideo();
+
         // Detect resolution
         if (this.video && this.video.videoHeight > 0) {
             this.currentStreamInfo = {
+                ...this.currentStreamInfo,
                 width: this.video.videoWidth,
                 height: this.video.videoHeight
             };
@@ -809,13 +999,25 @@ class WatchPage {
 
         // Handle resumption
         if (this.resumeTime > 0 && this.video) {
-            const duration = this.video.duration;
+            const duration = this.getSeekableDuration();
             // Only resume if not near the end (95%)
             if (!duration || this.resumeTime < duration * 0.95) {
                 console.log(`[WatchPage] Resuming at ${this.resumeTime}s`);
                 this.video.currentTime = this.resumeTime;
             }
             this.resumeTime = 0; // Reset after use
+        }
+    }
+
+    updateDurationFromVideo() {
+        const nativeDuration = this.getNativeDuration();
+        if (nativeDuration) {
+            this.expectedDuration = Math.max(this.expectedDuration || 0, nativeDuration);
+        }
+
+        const duration = this.getDisplayDuration();
+        if (this.timeTotal && duration) {
+            this.timeTotal.textContent = this.formatTime(duration);
         }
     }
 
@@ -863,6 +1065,48 @@ class WatchPage {
         const isMuted = this.video?.muted || this.video?.volume === 0;
         this.muteBtn?.querySelector('.icon-vol')?.classList.toggle('hidden', isMuted);
         this.muteBtn?.querySelector('.icon-muted')?.classList.toggle('hidden', !isMuted);
+        const volume = isMuted ? 0 : Math.round((this.video?.volume || 0) * 100);
+        this.volumeSlider?.style.setProperty('--volume-percent', `${volume}%`);
+    }
+
+    updateProgressPreview(percent) {
+        const duration = this.getDisplayDuration();
+        if (!this.progressSlider || !duration) return;
+
+        this.progressSlider.value = percent;
+        this.progressSlider.style.setProperty('--progress-percent', `${percent}%`);
+        this.timeCurrent.textContent = this.formatTime((percent / 100) * duration);
+    }
+
+    applyProbeInfo(info) {
+        if (!info) return;
+
+        this.currentStreamInfo = info;
+        const duration = Number(info.duration || 0);
+        if (Number.isFinite(duration) && duration > 0) {
+            this.expectedDuration = duration;
+            if (this.timeTotal) {
+                this.timeTotal.textContent = this.formatTime(duration);
+            }
+        }
+        this.updateQualityBadge();
+    }
+
+    getNativeDuration() {
+        const duration = this.video?.duration;
+        return Number.isFinite(duration) && duration > 0 ? duration : 0;
+    }
+
+    getDisplayDuration() {
+        return this.expectedDuration || this.getNativeDuration();
+    }
+
+    getSeekableDuration() {
+        return this.getNativeDuration() || Math.max(0, this.getDisplayDuration() - this.playbackOffset);
+    }
+
+    getDisplayCurrentTime() {
+        return (this.video?.currentTime || 0) + this.playbackOffset;
     }
 
     formatTime(seconds) {
@@ -966,7 +1210,7 @@ class WatchPage {
     }
 
     hideOverlay() {
-        if (!this.video?.paused) {
+        if (!this.video?.paused && !this.captionsMenuOpen && !this.episodesDrawerOpen) {
             this.overlay?.classList.add('hidden');
             this.overlayVisible = false;
         }
@@ -1024,13 +1268,54 @@ class WatchPage {
                 this.toggleMute();
                 this.showOverlay();
                 break;
+            case 'e':
+                if (this.contentType === 'series') {
+                    e.preventDefault();
+                    this.toggleEpisodesDrawer();
+                }
+                break;
             case 'Escape':
-                if (document.fullscreenElement) {
+                if (this.episodesDrawerOpen) {
+                    this.closeEpisodesDrawer();
+                } else if (document.fullscreenElement) {
                     document.exitFullscreen();
                 } else {
                     this.goBack();
                 }
                 break;
+        }
+    }
+
+    handleDoubleClickSeek(e) {
+        if (!this.video || e.target !== this.video) return;
+
+        const rect = this.video.getBoundingClientRect();
+        const isLeftSide = e.clientX < rect.left + rect.width / 2;
+        this.skip(isLeftSide ? -10 : 10);
+        this.showSeekPulse(isLeftSide ? 'back' : 'forward');
+        this.showOverlay();
+    }
+
+    showSeekPulse(direction) {
+        const watchSection = document.querySelector('.watch-video-section');
+        if (!watchSection) return;
+
+        const pulse = document.createElement('div');
+        pulse.className = `watch-seek-pulse ${direction}`;
+        pulse.textContent = direction === 'back' ? '-10' : '+10';
+        watchSection.appendChild(pulse);
+
+        setTimeout(() => pulse.remove(), 650);
+    }
+
+    updateStreamingUiForContent() {
+        const isSeries = this.contentType === 'series' && this.seriesInfo?.episodes;
+        this.episodesToggleBtn?.classList.toggle('hidden', !isSeries);
+        this.closeEpisodesDrawer();
+
+        const drawerTitle = document.getElementById('watch-drawer-title');
+        if (drawerTitle) {
+            drawerTitle.textContent = this.content?.title || '';
         }
     }
 
@@ -1234,6 +1519,70 @@ class WatchPage {
         this.seasonsContainer.querySelectorAll('.watch-episode-item').forEach(ep => {
             ep.addEventListener('click', () => this.playEpisodeFromList(ep));
         });
+
+        this.renderEpisodesDrawer();
+    }
+
+    renderEpisodesDrawer() {
+        const list = document.getElementById('watch-episodes-drawer-list');
+        if (!list || !this.seriesInfo?.episodes) return;
+
+        const seasons = Object.keys(this.seriesInfo.episodes).sort((a, b) => parseInt(a) - parseInt(b));
+        list.innerHTML = seasons.map(seasonNum => {
+            const episodes = this.seriesInfo.episodes[seasonNum] || [];
+            return `
+                <section class="watch-drawer-season">
+                    <h4>Season ${seasonNum}</h4>
+                    ${episodes.map(ep => {
+                const isActive = parseInt(seasonNum) === parseInt(this.currentSeason) &&
+                    parseInt(ep.episode_num) === parseInt(this.currentEpisode);
+                return `
+                        <button type="button" class="watch-drawer-episode ${isActive ? 'active' : ''}"
+                                data-episode-id="${ep.id}"
+                                data-season="${seasonNum}"
+                                data-episode="${ep.episode_num}"
+                                data-container="${ep.container_extension || 'mp4'}">
+                            <span class="watch-drawer-episode-num">E${ep.episode_num}</span>
+                            <span class="watch-drawer-episode-main">
+                                <span class="watch-drawer-episode-title">${ep.title || `Episode ${ep.episode_num}`}</span>
+                                <span class="watch-drawer-episode-duration">${ep.duration || ''}</span>
+                            </span>
+                        </button>
+                    `;
+            }).join('')}
+                </section>
+            `;
+        }).join('');
+
+        list.querySelectorAll('.watch-drawer-episode').forEach(ep => {
+            ep.addEventListener('click', () => {
+                this.closeEpisodesDrawer();
+                this.playEpisodeFromList(ep);
+            });
+        });
+    }
+
+    toggleEpisodesDrawer() {
+        if (this.episodesDrawerOpen) {
+            this.closeEpisodesDrawer();
+        } else {
+            this.openEpisodesDrawer();
+        }
+    }
+
+    openEpisodesDrawer() {
+        if (!this.episodesDrawer || this.contentType !== 'series') return;
+
+        this.renderEpisodesDrawer();
+        this.episodesDrawer.classList.remove('hidden');
+        this.episodesDrawerOpen = true;
+        this.showOverlay();
+        clearTimeout(this.overlayTimeout);
+    }
+
+    closeEpisodesDrawer() {
+        this.episodesDrawer?.classList.add('hidden');
+        this.episodesDrawerOpen = false;
     }
 
     async playEpisodeFromList(episodeEl) {
@@ -1409,8 +1758,8 @@ class WatchPage {
     async saveProgress() {
         if (!this.content || !this.video || this.video.paused) return;
 
-        const progress = Math.floor(this.video.currentTime);
-        const duration = Math.floor(this.video.duration);
+        const progress = Math.floor(this.getDisplayCurrentTime());
+        const duration = Math.floor(this.getDisplayDuration());
 
         if (isNaN(progress) || isNaN(duration) || duration <= 0) return;
 

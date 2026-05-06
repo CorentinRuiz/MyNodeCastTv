@@ -218,21 +218,21 @@ class MoviesPage {
     }
 
     filterAndRender() {
-        const searchTerm = this.searchInput?.value?.toLowerCase() || '';
+        const searchTerm = this.searchInput?.value || '';
+        const groupedMovies = ContentVariants.buildGroups(this.movies, { idField: 'stream_id' });
 
-        this.filteredMovies = this.movies.filter(m => {
+        this.filteredMovies = groupedMovies.filter(m => {
             // Filter by favorites if enabled
             if (this.showFavoritesOnly) {
-                const favKey = `${m.sourceId}:${m.stream_id}`;
-                if (!this.favoriteIds.has(favKey)) return false;
+                if (!ContentVariants.hasFavorite(m, this.favoriteIds, 'stream_id')) return false;
             }
-            if (searchTerm && !m.name?.toLowerCase().includes(searchTerm)) {
+            if (!ContentVariants.matchesSearch(m, searchTerm)) {
                 return false;
             }
             return true;
         });
 
-        console.log(`[Movies] Displaying ${this.filteredMovies.length} of ${this.movies.length} movies`);
+        console.log(`[Movies] Displaying ${this.filteredMovies.length} groups from ${this.movies.length} movies`);
 
         this.currentBatch = 0;
         this.container.innerHTML = '';
@@ -281,13 +281,16 @@ class MoviesPage {
             const poster = movie.stream_icon || movie.cover || '/img/placeholder.png';
             const year = movie.year || movie.releaseDate?.substring(0, 4) || '';
             const rating = movie.rating ? `${Icons.star} ${movie.rating}` : '';
+            const displayName = movie.displayName || movie.name;
+            const variantCount = movie.variants?.length || 1;
 
-            const isFav = this.favoriteIds.has(`${movie.sourceId}:${movie.stream_id}`);
+            const isFav = ContentVariants.hasFavorite(movie, this.favoriteIds, 'stream_id');
 
             card.innerHTML = `
                 <div class="movie-poster">
-                    <img src="${poster}" alt="${movie.name}" 
+                    <img src="${poster}" alt="${displayName}" 
                          onerror="this.onerror=null;this.src='/img/placeholder.png'" loading="lazy">
+                    ${variantCount > 1 ? `<div class="variant-count-badge">${variantCount} versions</div>` : ''}
                     <div class="movie-play-overlay">
                         <span class="play-icon">${Icons.play}</span>
                     </div>
@@ -296,7 +299,7 @@ class MoviesPage {
                     </button>
                 </div>
                 <div class="movie-info">
-                    <div class="movie-title">${movie.name}</div>
+                    <div class="movie-title">${displayName}</div>
                     <div class="movie-meta">
                         ${year ? `<span>${year}</span>` : ''}
                         ${rating ? `<span>${rating}</span>` : ''}
@@ -311,7 +314,7 @@ class MoviesPage {
                     this.toggleFavorite(movie, btn);
                     e.stopPropagation();
                 } else {
-                    this.playMovie(movie);
+                    this.selectAndPlayMovie(movie);
                 }
             });
             fragment.appendChild(card);
@@ -331,6 +334,15 @@ class MoviesPage {
         if (end >= this.filteredMovies.length && loader) {
             loader.style.display = 'none';
         }
+    }
+
+    selectAndPlayMovie(movie) {
+        if (!movie.variants || movie.variants.length <= 1) {
+            this.playMovie(movie);
+            return;
+        }
+
+        ContentVariants.showPicker(movie, 'Choose movie version', selected => this.playMovie(selected));
     }
 
     async playMovie(movie) {
@@ -362,34 +374,35 @@ class MoviesPage {
         }
     }
     async toggleFavorite(movie, btn) {
-        const favKey = `${movie.sourceId}:${movie.stream_id}`;
-        const isFav = this.favoriteIds.has(favKey);
+        const variants = movie.variants || [movie];
+        const isFav = ContentVariants.hasFavorite(movie, this.favoriteIds, 'stream_id');
         const iconSpan = btn.querySelector('.fav-icon');
 
         try {
             // Optimistic update
             if (isFav) {
-                this.favoriteIds.delete(favKey);
+                variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.stream_id}`));
                 btn.classList.remove('active');
                 btn.title = 'Add to Favorites';
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
-                await API.favorites.remove(movie.sourceId, movie.stream_id, 'movie');
+                await Promise.all(variants.map(variant => API.favorites.remove(variant.sourceId, variant.stream_id, 'movie').catch(() => null)));
             } else {
-                this.favoriteIds.add(favKey);
+                const preferred = movie.variants?.[0] || movie;
+                this.favoriteIds.add(`${preferred.sourceId}:${preferred.stream_id}`);
                 btn.classList.add('active');
                 btn.title = 'Remove from Favorites';
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
-                await API.favorites.add(movie.sourceId, movie.stream_id, 'movie');
+                await API.favorites.add(preferred.sourceId, preferred.stream_id, 'movie');
             }
         } catch (err) {
             console.error('Error toggling favorite:', err);
             // Revert on error
             if (isFav) {
-                this.favoriteIds.add(favKey);
+                variants.forEach(variant => this.favoriteIds.add(`${variant.sourceId}:${variant.stream_id}`));
                 btn.classList.add('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
             } else {
-                this.favoriteIds.delete(favKey);
+                variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.stream_id}`));
                 btn.classList.remove('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
             }
