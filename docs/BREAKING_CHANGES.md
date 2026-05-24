@@ -2,6 +2,68 @@
 
 Ce document liste les changements qui modifient le comportement attendu de l'application ou les habitudes d'utilisation.
 
+## 2026-05-07 - Refonte des pages Movies et Series
+
+### Contexte
+
+Les pages `Movies` et `Series` ont quitté le format de simple grille de posters pour adopter une navigation plus éditoriale, plus proche d'une surface de browsing premium.
+
+### Nouveau comportement
+
+Les deux pages affichent désormais un contenu mis en avant en haut de page, avec visuel large, métadonnées principales et actions rapides.
+
+La fiche d'une série a aussi été revue. Elle ne s'ouvre plus comme une simple continuation discrète de la grille, mais comme une vraie vue de détail intégrée à la page, avec header dédié et liste de saisons/épisodes retravaillée.
+
+Le bouton `Favorites` du haut agit toujours comme un filtre, mais son état actif a maintenant une apparence dédiée dans le thème.
+
+### Point important
+
+Le contenu mis en avant en haut de page est choisi dynamiquement à partir des résultats courants. Il peut donc changer selon la source, la catégorie, la recherche ou le filtre favoris.
+
+Sur `Series`, l'ouverture d'une fiche masque désormais les blocs de mise en avant et de résumé pour laisser place à la vue de détail.
+
+### Impact utilisateur
+
+Les habitudes de navigation changent visuellement sur `Movies` et `Series`. L'utilisateur ne tombe plus immédiatement sur une grille brute : la page présente d'abord un contenu vedette et des informations de contexte.
+
+Sur `Series`, la lecture des épisodes passe davantage par une fiche dédiée, plus proche d'un panneau de consultation que d'un simple clic dans une carte.
+
+### Fichiers concernés
+
+- `public/index.html` : nouvelle structure de page pour les surfaces `Movies` et `Series`.
+- `public/js/pages/MoviesPage.js` : hero dynamique, résumé de contexte et gestion des favoris dans la surface browse.
+- `public/js/pages/SeriesPage.js` : hero dynamique, nouvelle logique d'ouverture/fermeture de la fiche série et favoris.
+- `public/css/main.css` : nouveaux styles browse, hero, cartes, fiche série et états actifs des boutons.
+
+## 2026-05-07 - Suppression de la page TV Guide
+
+### Contexte
+
+La page dédiée `TV Guide` a été retirée de l'interface utilisateur pour simplifier la navigation principale.
+
+### Nouveau comportement
+
+L'entrée `TV Guide` n'apparaît plus dans la barre de navigation et la page guide n'est plus accessible comme écran autonome.
+
+### Point important
+
+Cette suppression concerne uniquement la surface visible du guide. Le moteur EPG n'a pas été supprimé du projet.
+
+Les données EPG restent utilisées en arrière-plan pour `Live TV`, notamment pour les informations de programme en cours, les overlays et les éléments de contexte liés au direct.
+
+### Impact utilisateur
+
+Les utilisateurs ne peuvent plus ouvrir un écran grille horaire séparé pour parcourir la programmation.
+
+En revanche, les informations EPG utiles au visionnage live continuent d'être exploitées là où elles ont un impact direct sur l'expérience.
+
+### Fichiers concernés
+
+- `public/index.html` : suppression du lien de navigation et du markup de la page guide.
+- `public/js/app.js` : retrait de l'enregistrement de `GuidePage`.
+- `public/js/pages/Guide.js` : suppression du contrôleur de page.
+- `public/js/components/EpgGuide.js` : sécurisation du composant pour fonctionner sans interface guide attachée au DOM.
+
 ## 2026-05-06 - Regroupement des films et séries par version
 
 ### Contexte

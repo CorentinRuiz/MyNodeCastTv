@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+data
+transcode-cache
+android-tv-wrapper
+.env
+Dockerfile
+docker-compose.yml
+README.md
+AGENTS.md
+LICENSE
+docs
+.vscode
+*.log

@@ -532,6 +532,8 @@ class SettingsPage {
         if (tabName === 'transcode') {
             this.loadHardwareInfo();
         }
+
+        window.TVMode?.refresh?.({ force: true });
     }
 
     async show() {

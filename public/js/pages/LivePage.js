@@ -71,6 +71,7 @@ class LivePage {
     }
 
     handleKeydown(e) {
+        if (window.TVMode?.shouldBlockGlobalShortcuts?.()) return;
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
         switch (e.key) {
@@ -94,11 +95,25 @@ class LivePage {
     async show() {
         document.addEventListener('keydown', this.handleKeydown);
 
+        // In TV Mode, always ensure the channel sidebar is expanded when showing the page
+        if (window.TVMode?.enabled) {
+            const channelSidebar = document.getElementById('channel-sidebar');
+            const homeLayout = document.querySelector('.home-layout');
+            if (channelSidebar?.classList.contains('collapsed')) {
+                channelSidebar.classList.remove('collapsed');
+                homeLayout?.classList.remove('sidebar-collapsed');
+                localStorage.setItem('sidebarCollapsed', 'false');
+            }
+        }
+
         // Only reload if channels aren't already loaded
-        if (this.app.channelList.channels.length === 0) {
+        const shouldForceFocusAfterLoad = this.app.channelList.channels.length === 0;
+        if (shouldForceFocusAfterLoad) {
             await this.app.channelList.loadSources();
             await this.app.channelList.loadChannels();
         }
+
+        window.TVMode?.refresh?.({ force: shouldForceFocusAfterLoad });
     }
 
     hide() {

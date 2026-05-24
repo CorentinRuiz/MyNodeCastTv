@@ -16,6 +16,7 @@ class HomePage {
     async show() {
         this.renderLayout();
         await this.loadDashboardData();
+        window.TVMode?.refresh?.({ force: true });
     }
 
     hide() {
@@ -30,6 +31,7 @@ class HomePage {
         if (!pageHome) return;
 
         pageHome.innerHTML = `
+            <div id="hero-container"></div>
             <div class="dashboard-content" id="home-content">
                 <section class="dashboard-section" id="favorite-channels-section">
                     <div class="section-header">
@@ -170,6 +172,9 @@ class HomePage {
         this.isLoading = true;
 
         try {
+            // 0. Load Hero Banner
+            await this.renderHeroBanner();
+
             // 0. Load Favorite Channels (first section)
             await this.renderFavoriteChannels();
 
@@ -187,6 +192,72 @@ class HomePage {
             console.error('[Dashboard] Error loading data:', err);
         } finally {
             this.isLoading = false;
+        }
+    }
+
+    async renderHeroBanner() {
+        const container = document.getElementById('hero-container');
+        const pageHome = document.getElementById('page-home');
+        if (!container || !pageHome) return;
+
+        try {
+            // Try fetching a top recent movie for the hero
+            const movies = await window.API.request('GET', '/channels/recent?type=movie&limit=5');
+            if (!movies || movies.length === 0) return;
+
+            // Pick a random one from the top 5
+            const heroMovie = movies[Math.floor(Math.random() * movies.length)];
+            const data = heroMovie.data || {};
+            
+            // Get high-res backdrop if possible, fallback to poster
+            let backdrop = data.backdrop || heroMovie.stream_icon || data.poster || '/img/poster-placeholder.jpg';
+            if (backdrop.startsWith('http')) {
+                backdrop = `/api/proxy/image?url=${encodeURIComponent(backdrop)}`;
+            }
+
+            const title = heroMovie.name || data.title || 'Unknown Title';
+            const desc = data.description || data.plot || '';
+            const year = data.year ? `<span>${data.year}</span>` : '';
+            const rating = data.rating ? `<span>★ ${data.rating}</span>` : '';
+
+            container.innerHTML = `
+                <div class="hero-banner">
+                    <img src="${backdrop}" class="hero-bg" alt="${title}">
+                    <div class="hero-content">
+                        <h1 class="hero-title">${title}</h1>
+                        <div class="hero-meta">
+                            ${year}
+                            ${rating}
+                            <span>Movie</span>
+                        </div>
+                        <p class="hero-desc">${desc}</p>
+                        <div class="hero-actions">
+                            <button class="hero-btn hero-btn-play" id="hero-play-btn">
+                                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                Play Now
+                            </button>
+                            <button class="hero-btn hero-btn-info" id="hero-info-btn">
+                                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                                More Info
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            pageHome.classList.add('has-hero');
+
+            // Attach listeners
+            document.getElementById('hero-play-btn')?.addEventListener('click', () => {
+                this.playItem(heroMovie);
+            });
+            
+            document.getElementById('hero-info-btn')?.addEventListener('click', () => {
+                this.app.navigateTo('movies');
+            });
+
+        } catch (err) {
+            console.error('[Dashboard] Error loading hero banner:', err);
         }
     }
 

@@ -197,6 +197,13 @@ class VideoPlayer {
 
         if (!this.controlsOverlay) return;
 
+        if (this.container && !this.container.hasAttribute('tabindex')) {
+            this.container.tabIndex = 0;
+            this.container.dataset.tvFocusable = '1';
+            this.container.setAttribute('role', 'button');
+            this.container.setAttribute('aria-label', 'Live player');
+        }
+
         // Disable native controls
         this.video.controls = false;
 
@@ -368,6 +375,7 @@ class VideoPlayer {
             this.controlsOverlay.classList.remove('hidden');
             this.container.style.cursor = 'default';
             sidebarExpandBtn?.classList.add('visible');
+            window.TVMode?.refresh?.();
             resetOverlayTimer();
         };
 
@@ -376,6 +384,10 @@ class VideoPlayer {
                 this.controlsOverlay.classList.add('hidden');
                 this.container.style.cursor = 'none';
                 sidebarExpandBtn?.classList.remove('visible');
+                if (window.TVMode?.enabled && window.app?.currentPage === 'live') {
+                    document.getElementById('video-container')?.focus();
+                }
+                window.TVMode?.refresh?.();
             }
         };
 
@@ -386,12 +398,20 @@ class VideoPlayer {
             }
         };
 
+        this.showControlsOverlay = showOverlay;
+        this.hideControlsOverlay = hideOverlay;
+
         this.container.addEventListener('mousemove', showOverlay);
         this.container.addEventListener('click', (e) => {
             showOverlay();
             // Only toggle play if clicking directly on video or container (not controls)
             if (e.target === this.video || e.target === this.container || e.target.classList.contains('watch-overlay')) {
                 togglePlay();
+            }
+        });
+        this.container.addEventListener('focus', () => {
+            if (window.TVMode?.enabled && window.app?.currentPage === 'live' && this.currentChannel) {
+                showOverlay();
             }
         });
         this.container.addEventListener('touchstart', showOverlay);
@@ -867,6 +887,7 @@ class VideoPlayer {
             // Show custom controls overlay
             this.controlsOverlay?.classList.remove('hidden');
             this.loadingSpinner?.classList.add('show');
+            this.showControlsOverlay?.();
 
             // Determine if HLS or direct stream
             this.currentUrl = streamUrl;
@@ -1404,6 +1425,7 @@ class VideoPlayer {
         this.controlsOverlay?.classList.add('hidden'); // Hide controls
         this.loadingSpinner?.classList.remove('show');
         this.nowPlaying.classList.add('hidden');
+        window.TVMode?.refresh?.();
 
         // Hide quality badge
         this.currentStreamInfo = null;
@@ -1456,6 +1478,7 @@ class VideoPlayer {
      * Handle keyboard shortcuts
      */
     handleKeyboard(e) {
+        if (window.TVMode?.shouldBlockGlobalShortcuts?.()) return;
         if (document.activeElement.tagName === 'INPUT') return;
 
         switch (e.key) {

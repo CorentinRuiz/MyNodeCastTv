@@ -424,6 +424,8 @@ class ChannelList {
 
         // Start observing loader for additional batches
         this.observer.observe(this.loader);
+
+        window.TVMode?.refresh?.();
     }
 
     /**
@@ -1185,6 +1187,7 @@ class ChannelList {
         this.contextMenu.style.left = `${e.clientX}px`;
         this.contextMenu.style.top = `${e.clientY}px`;
         this.contextMenu.classList.add('active');
+        window.TVMode?.refresh?.({ force: true });
     }
 
     /**
@@ -1192,6 +1195,7 @@ class ChannelList {
      */
     hideContextMenu() {
         this.contextMenu.classList.remove('active');
+        window.TVMode?.refresh?.({ force: true });
     }
 
     /**

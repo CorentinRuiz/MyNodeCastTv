@@ -1,5 +1,5 @@
 /**
- * NodeCast TV Application Entry Point
+ * CocoTv+ Application Entry Point
  */
 
 class App {
@@ -7,6 +7,7 @@ class App {
         this.currentPage = 'home';
         this.pages = {};
         this.currentUser = null;
+        this.tvMode = window.TVMode || null;
 
         // Initialize components
         this.player = new VideoPlayer();
@@ -17,7 +18,6 @@ class App {
         // Initialize page controllers
         this.pages.home = new HomePage(this);
         this.pages.live = new LivePage(this);
-        this.pages.guide = new GuidePage(this);
         this.pages.movies = new MoviesPage(this);
         this.pages.series = new SeriesPage(this);
         this.pages.settings = new SettingsPage(this);
@@ -29,6 +29,7 @@ class App {
     async init() {
         // Check authentication first
         await this.checkAuth();
+        this.applyNavbarIcons();
 
         // Mobile menu toggle
         const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
@@ -161,6 +162,8 @@ class App {
         const initialPage = hash && this.pages[hash] ? hash : 'home';
         this.navigateTo(initialPage, true); // true = replace history (don't add)
 
+        this.tvMode?.init?.(this);
+
         console.log('NodeCast TV initialized');
     }
 
@@ -214,10 +217,8 @@ class App {
         logoutLink.className = 'nav-link';
         logoutLink.id = 'logout-btn';
         logoutLink.innerHTML = `
-            <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="icon">
-                <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/>
-            </svg></span>
-            <span>Logout</span>
+            <span class="nav-icon">${Icons.logout}</span>
+            <span class="nav-label">Logout</span>
         `;
 
         logoutLink.addEventListener('click', async (e) => {
@@ -238,6 +239,17 @@ class App {
         });
 
         navbar.appendChild(logoutLink);
+    }
+
+    applyNavbarIcons() {
+        if (!window.Icons) return;
+
+        document.querySelectorAll('.nav-icon[data-icon]').forEach(iconEl => {
+            const iconName = iconEl.dataset.icon;
+            if (Icons[iconName]) {
+                iconEl.innerHTML = Icons[iconName];
+            }
+        });
     }
 
     navigateTo(pageName, replaceHistory = false) {
@@ -265,6 +277,14 @@ class App {
             page.classList.toggle('active', page.id === `page-${pageName}`);
         });
 
+        // Fullscreen mode is reserved for VOD watch pages.
+        // Live TV keeps the app sidebar accessible alongside the channel sidebar.
+        if (pageName === 'watch') {
+            document.body.classList.add('fullscreen-mode');
+        } else {
+            document.body.classList.remove('fullscreen-mode');
+        }
+
         // Notify page controllers
         if (this.pages[this.currentPage]?.hide) {
             this.pages[this.currentPage].hide();
@@ -275,6 +295,43 @@ class App {
         if (this.pages[pageName]?.show) {
             this.pages[pageName].show();
         }
+
+        this.tvMode?.onPageChanged?.(pageName);
+    }
+
+    handleBackAction() {
+        const contextMenu = document.getElementById('context-menu');
+        if (contextMenu && contextMenu.classList.contains('active')) {
+            contextMenu.classList.remove('active');
+            return true;
+        }
+
+        const editUserModal = document.getElementById('edit-user-modal');
+        if (editUserModal && editUserModal.classList.contains('active')) {
+            document.getElementById('edit-user-cancel')?.click();
+            return true;
+        }
+
+        const openModal = document.querySelector('#modal.active');
+        if (openModal) {
+            openModal.querySelector('.modal-close')?.click();
+            return true;
+        }
+
+        if (this.currentPage === 'watch' && this.pages.watch?.handleBackAction?.()) {
+            return true;
+        }
+
+        if (this.currentPage === 'series' && this.pages.series?.handleBackAction?.()) {
+            return true;
+        }
+
+        if (this.currentPage !== 'home') {
+            this.navigateTo('home');
+            return true;
+        }
+
+        return false;
     }
 }
 

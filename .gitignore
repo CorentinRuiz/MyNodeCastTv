@@ -10,3 +10,15 @@ dist/
 release/
 .vscode
 transcode-cache/
+
+# Android TV wrapper ignores
+android-tv-wrapper/.gradle/
+android-tv-wrapper/local.properties
+android-tv-wrapper/build/
+android-tv-wrapper/app/build/
+android-tv-wrapper/.cxx/
+android-tv-wrapper/Captures/
+android-tv-wrapper/.idea/
+android-tv-wrapper/*.apk
+android-tv-wrapper/*.apks
+android-tv-wrapper/*.aab

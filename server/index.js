@@ -119,7 +119,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, async () => {
-    console.log(`NodeCast TV server running on http://localhost:${PORT}`);
+    console.log(`CocoTv+ server running on http://localhost:${PORT}`);
 
     // Trigger background sync with delay to allow server to settle
     setTimeout(async () => {

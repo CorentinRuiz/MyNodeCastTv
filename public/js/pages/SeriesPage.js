@@ -10,6 +10,16 @@ class SeriesPage {
         this.sourceSelect = document.getElementById('series-source-select');
         this.categorySelect = document.getElementById('series-category-select');
         this.searchInput = document.getElementById('series-search');
+        this.hero = document.getElementById('series-hero');
+        this.overview = document.querySelector('#page-series .browse-overview');
+        this.heroTitle = document.getElementById('series-hero-title');
+        this.heroMeta = document.getElementById('series-hero-meta');
+        this.heroDescription = document.getElementById('series-hero-description');
+        this.heroOpenBtn = document.getElementById('series-hero-open');
+        this.heroFavoriteBtn = document.getElementById('series-hero-favorite');
+        this.resultsCount = document.getElementById('series-results-count');
+        this.activeSourceLabel = document.getElementById('series-active-source');
+        this.activeCategoryLabel = document.getElementById('series-active-category');
         this.detailsPanel = document.getElementById('series-details');
         this.seasonsContainer = document.getElementById('series-seasons');
 
@@ -25,6 +35,7 @@ class SeriesPage {
         this.currentSeries = null;
         this.favoriteIds = new Set(); // Track favorite series IDs
         this.showFavoritesOnly = false;
+        this.featuredSeries = null;
 
         this.init();
     }
@@ -66,6 +77,18 @@ class SeriesPage {
             this.showFavoritesOnly = !this.showFavoritesOnly;
             favBtn.classList.toggle('active', this.showFavoritesOnly);
             this.filterAndRender();
+        });
+
+        this.heroOpenBtn?.addEventListener('click', () => {
+            if (this.featuredSeries) {
+                this.selectAndShowSeries(this.featuredSeries);
+            }
+        });
+
+        this.heroFavoriteBtn?.addEventListener('click', () => {
+            if (this.featuredSeries) {
+                this.toggleFavorite(this.featuredSeries);
+            }
         });
     }
 
@@ -248,6 +271,8 @@ class SeriesPage {
 
         this.currentBatch = 0;
         this.container.innerHTML = '';
+        this.updateBrowseSummary();
+        this.updateHero();
 
         if (this.filteredSeries.length === 0) {
             this.container.innerHTML = '<div class="empty-state"><p>No series found</p></div>';
@@ -267,6 +292,7 @@ class SeriesPage {
 
         // Start observing loader
         this.observer.observe(loader);
+        window.TVMode?.refresh?.();
     }
 
     renderNextBatch() {
@@ -358,6 +384,8 @@ class SeriesPage {
         this.currentSeries = series;
 
         // Show details panel
+        this.hero?.classList.add('hidden');
+        this.overview?.classList.add('hidden');
         this.container.classList.add('hidden');
         this.detailsPanel.classList.remove('hidden');
 
@@ -365,6 +393,7 @@ class SeriesPage {
         document.getElementById('series-poster').src = series.cover || '/img/placeholder.png';
         document.getElementById('series-title').textContent = series.name;
         document.getElementById('series-plot').textContent = series.plot || '';
+        this.detailsPanel.style.setProperty('--series-details-backdrop', this.getBackdrop(series) ? `url("${this.getBackdrop(series)}")` : 'none');
 
         // Show loading
         this.seasonsContainer.innerHTML = '<div class="loading"><div class="loading-spinner"></div></div>';
@@ -426,8 +455,19 @@ class SeriesPage {
 
     hideDetails() {
         this.detailsPanel.classList.add('hidden');
+        this.hero?.classList.remove('hidden');
+        this.overview?.classList.remove('hidden');
         this.container.classList.remove('hidden');
         this.currentSeries = null;
+    }
+
+    handleBackAction() {
+        if (this.currentSeries && !this.detailsPanel.classList.contains('hidden')) {
+            this.hideDetails();
+            return true;
+        }
+
+        return false;
     }
 
     async playEpisode(episodeEl) {
@@ -477,37 +517,157 @@ class SeriesPage {
     async toggleFavorite(series, btn) {
         const variants = series.variants || [series];
         const isFav = ContentVariants.hasFavorite(series, this.favoriteIds, 'series_id');
-        const iconSpan = btn.querySelector('.fav-icon');
+        const iconSpan = btn?.querySelector('.fav-icon');
 
         try {
             // Optimistic update
             if (isFav) {
                 variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.series_id}`));
-                btn.classList.remove('active');
-                btn.title = 'Add to Favorites';
+                if (btn) {
+                    btn.classList.remove('active');
+                    btn.title = 'Add to Favorites';
+                }
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
                 await Promise.all(variants.map(variant => API.favorites.remove(variant.sourceId, variant.series_id, 'series').catch(() => null)));
             } else {
                 const preferred = series.variants?.[0] || series;
                 this.favoriteIds.add(`${preferred.sourceId}:${preferred.series_id}`);
-                btn.classList.add('active');
-                btn.title = 'Remove from Favorites';
+                if (btn) {
+                    btn.classList.add('active');
+                    btn.title = 'Remove from Favorites';
+                }
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
                 await API.favorites.add(preferred.sourceId, preferred.series_id, 'series');
             }
+            if (this.showFavoritesOnly) {
+                this.filterAndRender();
+                return;
+            }
+            this.syncFavoriteButtons(series);
         } catch (err) {
             console.error('Error toggling favorite:', err);
             // Revert on error
             if (isFav) {
                 variants.forEach(variant => this.favoriteIds.add(`${variant.sourceId}:${variant.series_id}`));
-                btn.classList.add('active');
+                if (btn) btn.classList.add('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
             } else {
                 variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.series_id}`));
-                btn.classList.remove('active');
+                if (btn) btn.classList.remove('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
             }
+            this.syncFavoriteButtons(series);
         }
+    }
+
+    updateBrowseSummary() {
+        if (this.resultsCount) {
+            this.resultsCount.textContent = String(this.filteredSeries.length);
+        }
+        if (this.activeSourceLabel) {
+            this.activeSourceLabel.textContent = this.sourceSelect?.selectedOptions[0]?.textContent || 'All Sources';
+        }
+        if (this.activeCategoryLabel) {
+            this.activeCategoryLabel.textContent = this.categorySelect?.selectedOptions[0]?.textContent || 'All Categories';
+        }
+    }
+
+    updateHero() {
+        this.featuredSeries = this.getFeaturedSeries();
+
+        if (!this.featuredSeries) {
+            this.hero?.style.setProperty('--browse-hero-image', 'none');
+            if (this.heroTitle) this.heroTitle.textContent = 'No series available';
+            if (this.heroMeta) this.heroMeta.innerHTML = '';
+            if (this.heroDescription) this.heroDescription.textContent = 'Try another source, category, or search term.';
+            if (this.heroOpenBtn) this.heroOpenBtn.disabled = true;
+            if (this.heroFavoriteBtn) {
+                this.heroFavoriteBtn.disabled = true;
+                this.heroFavoriteBtn.textContent = 'Favorite';
+                this.heroFavoriteBtn.classList.remove('active');
+            }
+            return;
+        }
+
+        const series = this.featuredSeries;
+        const backdrop = this.getBackdrop(series);
+        const year = series.year || series.releaseDate?.substring(0, 4);
+        const variantCount = series.variants?.length || 1;
+        const isFav = ContentVariants.hasFavorite(series, this.favoriteIds, 'series_id');
+
+        this.hero?.style.setProperty('--browse-hero-image', backdrop ? `url("${backdrop}")` : 'none');
+        if (this.heroTitle) this.heroTitle.textContent = series.displayName || series.name || 'Featured series';
+        if (this.heroMeta) {
+            this.heroMeta.innerHTML = [
+                year ? `<span>${year}</span>` : '',
+                series.rating ? `<span>${Icons.star} ${series.rating}</span>` : '',
+                variantCount > 1 ? `<span>${variantCount} versions</span>` : '',
+                this.sourceSelect?.selectedOptions[0]?.textContent && this.sourceSelect.value ? `<span>${this.sourceSelect.selectedOptions[0].textContent}</span>` : ''
+            ].filter(Boolean).join('');
+        }
+        if (this.heroDescription) {
+            this.heroDescription.textContent = series.plot || 'A featured pick from your series library.';
+        }
+        if (this.heroOpenBtn) this.heroOpenBtn.disabled = false;
+        if (this.heroFavoriteBtn) {
+            this.heroFavoriteBtn.disabled = false;
+            this.heroFavoriteBtn.textContent = isFav ? 'Remove favorite' : 'Favorite';
+            this.heroFavoriteBtn.classList.toggle('active', isFav);
+        }
+    }
+
+    getFeaturedSeries() {
+        if (this.filteredSeries.length === 0) {
+            return null;
+        }
+
+        const scoredSeries = [...this.filteredSeries].sort((a, b) => {
+            const ratingA = parseFloat(a.rating) || 0;
+            const ratingB = parseFloat(b.rating) || 0;
+            const yearA = parseInt(a.year || a.releaseDate?.substring(0, 4), 10) || 0;
+            const yearB = parseInt(b.year || b.releaseDate?.substring(0, 4), 10) || 0;
+            return (ratingB - ratingA) || (yearB - yearA);
+        });
+
+        return scoredSeries[0];
+    }
+
+    getBackdrop(series) {
+        const candidates = [series.backdrop_path, series.backdrop, series.cover_big, series.cover];
+        const backdrop = candidates.find(Boolean);
+
+        if (Array.isArray(backdrop)) {
+            return backdrop[0] || '';
+        }
+
+        if (typeof backdrop === 'string' && backdrop.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(backdrop);
+                return Array.isArray(parsed) ? parsed[0] || '' : backdrop;
+            } catch (err) {
+                return backdrop;
+            }
+        }
+
+        return backdrop || '';
+    }
+
+    syncFavoriteButtons(series) {
+        this.updateHero();
+
+        if (!series) {
+            return;
+        }
+
+        const isFav = ContentVariants.hasFavorite(series, this.favoriteIds, 'series_id');
+        this.container.querySelectorAll(`[data-series-id="${series.series_id}"] .favorite-btn`).forEach((button) => {
+            button.classList.toggle('active', isFav);
+            button.title = isFav ? 'Remove from Favorites' : 'Add to Favorites';
+            const icon = button.querySelector('.fav-icon');
+            if (icon) {
+                icon.innerHTML = isFav ? Icons.favorite : Icons.favoriteOutline;
+            }
+        });
     }
 }
 

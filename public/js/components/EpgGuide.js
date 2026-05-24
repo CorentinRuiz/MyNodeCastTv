@@ -52,8 +52,8 @@ class EpgGuide {
     }
 
     init() {
-        this.prevBtn.addEventListener('click', () => this.navigate(-2));
-        this.nextBtn.addEventListener('click', () => this.navigate(2));
+        this.prevBtn?.addEventListener('click', () => this.navigate(-2));
+        this.nextBtn?.addEventListener('click', () => this.navigate(2));
 
         // Group filter change
         this.groupSelect?.addEventListener('change', () => {
@@ -173,22 +173,28 @@ class EpgGuide {
      */
     async loadEpg(forceRefresh = false) {
         try {
-            this.container.innerHTML = '<div class="loading"></div>';
+            if (this.container) {
+                this.container.innerHTML = '<div class="loading"></div>';
+            }
             await this.fetchEpgData(forceRefresh);
             this.lastRefreshTime = new Date();
-            this.render();
+            if (this.container) {
+                this.render();
+            }
 
             // Start background refresh timer after initial load
             // This ensures EPG data stays fresh while the app is open
             this.startBackgroundRefresh();
         } catch (err) {
             console.error('Error loading EPG:', err);
-            this.container.innerHTML = `
+            if (this.container) {
+                this.container.innerHTML = `
         <div class="empty-state">
           <p>Error loading EPG</p>
           <p class="hint">${err.message}</p>
         </div>
       `;
+            }
         }
     }
 
@@ -341,6 +347,8 @@ class EpgGuide {
      * Render the EPG grid
      */
     render() {
+        if (!this.container) return;
+
         // Get channel list instance
         const channelList = window.app?.channelList;
         if (!channelList) return;
@@ -827,6 +835,8 @@ class EpgGuide {
      * Update date display
      */
     updateDateDisplay(date) {
+        if (!this.dateDisplay) return;
+
         const today = new Date();
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);

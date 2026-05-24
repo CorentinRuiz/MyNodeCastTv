@@ -132,6 +132,13 @@ class WatchPage {
             watchVideoSection.style.height = 'calc(var(--vh) * 100)';
         }
 
+        if (watchVideoSection && !watchVideoSection.hasAttribute('tabindex')) {
+            watchVideoSection.tabIndex = 0;
+            watchVideoSection.dataset.tvFocusable = '1';
+            watchVideoSection.setAttribute('role', 'button');
+            watchVideoSection.setAttribute('aria-label', 'Video player');
+        }
+
         // Apply safe area + iOS toolbar padding to overlay
         if (this.overlay) {
             this.overlay.style.paddingBottom = 'calc(env(safe-area-inset-bottom, 0px) + var(--ios-ui-bottom, 0px) + 12px)';
@@ -218,6 +225,11 @@ class WatchPage {
         const watchSection = document.querySelector('.watch-video-section');
         watchSection?.addEventListener('mousemove', () => this.showOverlay());
         watchSection?.addEventListener('touchstart', () => this.showOverlay());
+        watchSection?.addEventListener('focus', () => {
+            if (window.TVMode?.enabled && this.content) {
+                this.showOverlay();
+            }
+        });
         watchSection?.addEventListener('click', (e) => {
             this.showOverlay();
             // Only toggle play if clicking on video area (not controls)
@@ -1206,6 +1218,7 @@ class WatchPage {
     showOverlay() {
         this.overlay?.classList.remove('hidden');
         this.overlayVisible = true;
+        window.TVMode?.refresh?.();
         this.startOverlayTimer();
     }
 
@@ -1213,6 +1226,10 @@ class WatchPage {
         if (!this.video?.paused && !this.captionsMenuOpen && !this.episodesDrawerOpen) {
             this.overlay?.classList.add('hidden');
             this.overlayVisible = false;
+            if (window.TVMode?.enabled && window.app?.currentPage === 'watch') {
+                document.querySelector('#page-watch .watch-video-section')?.focus();
+            }
+            window.TVMode?.refresh?.();
         }
     }
 
@@ -1227,6 +1244,7 @@ class WatchPage {
         // Only handle when watch page is active
         const watchPage = document.getElementById('page-watch');
         if (!watchPage?.classList.contains('active')) return;
+        if (window.TVMode?.shouldBlockGlobalShortcuts?.()) return;
 
         // Don't handle if typing in input
         if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -1578,11 +1596,13 @@ class WatchPage {
         this.episodesDrawerOpen = true;
         this.showOverlay();
         clearTimeout(this.overlayTimeout);
+        window.TVMode?.refresh?.({ force: true });
     }
 
     closeEpisodesDrawer() {
         this.episodesDrawer?.classList.add('hidden');
         this.episodesDrawerOpen = false;
+        window.TVMode?.refresh?.({ force: true });
     }
 
     async playEpisodeFromList(episodeEl) {
@@ -1728,6 +1748,33 @@ class WatchPage {
         // Navigate to the page we came from (stored in returnPage)
         // We don't use history.back() because we used replaceHistory when navigating here
         this.app.navigateTo(this.returnPage || 'movies');
+    }
+
+    handleBackAction() {
+        const overflowMenu = document.getElementById('watch-overflow-menu');
+
+        if (this.captionsMenuOpen) {
+            this.closeCaptionsMenu();
+            return true;
+        }
+
+        if (overflowMenu && !overflowMenu.classList.contains('hidden')) {
+            overflowMenu.classList.add('hidden');
+            return true;
+        }
+
+        if (this.episodesDrawerOpen) {
+            this.closeEpisodesDrawer();
+            return true;
+        }
+
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+            return true;
+        }
+
+        this.goBack();
+        return true;
     }
 
     show() {

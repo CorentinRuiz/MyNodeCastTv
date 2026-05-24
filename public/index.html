@@ -11,10 +11,6 @@
   <meta name="description" content="Stream live TV, movies, and series with EPG support">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="css/main.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@800&display=swap"
-    rel="stylesheet">
   <!-- HLS.js for video playback -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.7/dist/hls.min.js"></script>
 </head>
@@ -24,12 +20,9 @@
     <!-- Navigation -->
     <nav class="navbar">
       <div class="navbar-brand">
-        <span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 187.63 210.6" fill="#6366f1"
-            class="icon">
-            <path
-              d="M169.71,87.87c-4.77,0-9.1,1.88-12.31,4.92L35.3,22.3c.35-1.4.56-2.86.56-4.37C35.86,8.03,27.83,0,17.93,0S0,8.03,0,17.93c0,8.44,5.84,15.5,13.69,17.4v140c-7.71,2.01-13.41,8.99-13.41,17.33,0,9.9,8.03,17.93,17.93,17.93s17.93-8.03,17.93-17.93c0-1.56-.22-3.07-.6-4.51l121.21-69.98c3.26,3.42,7.86,5.55,12.95,5.55,9.9,0,17.93-8.03,17.93-17.93s-8.03-17.93-17.93-17.93ZM152.78,99.92c-.14.41-.27.83-.38,1.25h-51.47l-44.18-24.72L30.4,30.8c.33-.32.64-.65.94-.99l121.45,70.12ZM22.17,175.2V35.33c.23-.05.45-.11.67-.17l26.35,45.65-.34,50.04-25.74,44.59c-.31-.09-.63-.17-.95-.24ZM31.52,180.69c-.27-.3-.55-.6-.84-.89l25.48-44.13,44.64-25.78h51.47c.07.32.15.63.24.94L31.52,180.69Z" />
-          </svg></span>
-        <span class="brand-text">nodecast-tv</span>
+        <span class="logo" aria-label="CocoTv+">
+          <span class="logo-wordmark-primary">Coco</span><span class="logo-wordmark-secondary">Tv+</span>
+        </span>
         <span id="version-badge" class="version-badge"></span>
       </div>
       <button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">
@@ -44,50 +37,24 @@
           <span class="now-playing-text" id="now-playing-text">Now Playing</span>
         </a>
         <a href="#" class="nav-link active" data-page="home">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-            </svg></span>
-          <span>Home</span>
+          <span class="nav-icon" data-icon="home"></span>
+          <span class="nav-label">Home</span>
         </a>
         <a href="#" class="nav-link" data-page="live">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path
-                d="M21 6h-7.59l3.29-3.29L16 2l-4 4-4-4-.71.71L10.59 6H3a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8a2 2 0 0 0-2-2zm0 14H3V8h18v12zM9 10v8l7-4z" />
-            </svg></span>
-          <span>Live TV</span>
-        </a>
-        <a href="#" class="nav-link" data-page="guide">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
-            </svg></span>
-          <span>TV Guide</span>
+          <span class="nav-icon" data-icon="live"></span>
+          <span class="nav-label">Live TV</span>
         </a>
         <a href="#" class="nav-link" data-page="movies">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path
-                d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h20c1.1 0 2-.9 2-2V4h-4z" />
-            </svg></span>
-          <span>Movies</span>
+          <span class="nav-icon" data-icon="movies"></span>
+          <span class="nav-label">Movies</span>
         </a>
         <a href="#" class="nav-link" data-page="series">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path
-                d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z" />
-            </svg></span>
-          <span>Series</span>
+          <span class="nav-icon" data-icon="series"></span>
+          <span class="nav-label">Series</span>
         </a>
         <a href="#" class="nav-link" data-page="settings">
-          <span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"
-              class="icon">
-              <path
-                d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L3.16 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.04.64.09.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.58 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-            </svg></span>
-          <span>Settings</span>
+          <span class="nav-icon" data-icon="settings"></span>
+          <span class="nav-label">Settings</span>
         </a>
       </div>
     </nav>
@@ -287,35 +254,13 @@
         </div>
       </div>
 
-      <!-- Guide Page -->
-      <div id="page-guide" class="page">
-        <div class="guide-header">
-          <h2>TV Guide</h2>
-          <div class="guide-controls">
-            <select id="epg-group-select" class="source-select">
-              <option value="">All Groups</option>
-            </select>
-            <div class="search-wrapper">
-              <input type="text" id="epg-search" placeholder="Search channels..." class="search-input">
-              <button type="button" class="search-clear" title="Clear search">&times;</button>
-            </div>
-            <button id="guide-prev" class="btn btn-ghost">&larr; Earlier</button>
-            <span id="guide-date" class="guide-date">Today</span>
-            <button id="guide-next" class="btn btn-ghost">Later &rarr;</button>
-          </div>
-        </div>
-        <div id="epg-grid" class="epg-grid">
-          <div class="empty-state">
-            <p>No EPG data available</p>
-            <p class="hint">Add an EPG source in Settings</p>
-          </div>
-        </div>
-      </div>
-
       <!-- Movies Page -->
       <div id="page-movies" class="page">
         <div class="movies-header">
-          <h2>Movies</h2>
+          <div class="browse-heading">
+            <span class="browse-kicker">CocoTv+ Cinema</span>
+            <h2>Movies</h2>
+          </div>
           <div class="movies-controls">
             <select id="movies-source-select" class="source-select">
               <option value="">All Sources</option>
@@ -335,9 +280,46 @@
             </button>
           </div>
         </div>
-        <div id="movies-grid" class="movies-grid">
-          <div class="empty-state">
-            <p>Loading movies...</p>
+        <div class="browse-page-shell">
+          <section id="movies-hero" class="browse-hero">
+            <div class="browse-hero-backdrop"></div>
+            <div class="browse-hero-content">
+              <span class="browse-hero-label">Featured film</span>
+              <h3 id="movies-hero-title" class="browse-hero-title">Loading movies...</h3>
+              <div id="movies-hero-meta" class="browse-hero-meta"></div>
+              <p id="movies-hero-description" class="browse-hero-description">Your movie catalog is loading.</p>
+              <div class="browse-hero-actions">
+                <button id="movies-hero-play" class="hero-btn hero-btn-play" type="button">Play</button>
+                <button id="movies-hero-favorite" class="hero-btn hero-btn-info" type="button">Favorite</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="browse-overview">
+            <div class="browse-overview-copy">
+              <span class="browse-kicker">Library</span>
+              <h3 class="browse-section-title">Curated for lean-back watching</h3>
+            </div>
+            <div class="browse-stats">
+              <div class="browse-stat">
+                <span class="browse-stat-label">Results</span>
+                <strong id="movies-results-count" class="browse-stat-value">0</strong>
+              </div>
+              <div class="browse-stat">
+                <span class="browse-stat-label">Source</span>
+                <strong id="movies-active-source" class="browse-stat-value">All Sources</strong>
+              </div>
+              <div class="browse-stat">
+                <span class="browse-stat-label">Category</span>
+                <strong id="movies-active-category" class="browse-stat-value">All Categories</strong>
+              </div>
+            </div>
+          </section>
+
+          <div id="movies-grid" class="movies-grid">
+            <div class="empty-state">
+              <p>Loading movies...</p>
+            </div>
           </div>
         </div>
       </div>
@@ -345,7 +327,10 @@
       <!-- Series Page -->
       <div id="page-series" class="page">
         <div class="series-header">
-          <h2>Series</h2>
+          <div class="browse-heading">
+            <span class="browse-kicker">CocoTv+ Series</span>
+            <h2>Series</h2>
+          </div>
           <div class="series-controls">
             <select id="series-source-select" class="source-select">
               <option value="">All Sources</option>
@@ -367,6 +352,41 @@
         </div>
 
         <div class="series-content">
+          <section id="series-hero" class="browse-hero">
+            <div class="browse-hero-backdrop"></div>
+            <div class="browse-hero-content">
+              <span class="browse-hero-label">Featured series</span>
+              <h3 id="series-hero-title" class="browse-hero-title">Loading series...</h3>
+              <div id="series-hero-meta" class="browse-hero-meta"></div>
+              <p id="series-hero-description" class="browse-hero-description">Your series catalog is loading.</p>
+              <div class="browse-hero-actions">
+                <button id="series-hero-open" class="hero-btn hero-btn-play" type="button">Open details</button>
+                <button id="series-hero-favorite" class="hero-btn hero-btn-info" type="button">Favorite</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="browse-overview">
+            <div class="browse-overview-copy">
+              <span class="browse-kicker">Library</span>
+              <h3 class="browse-section-title">Series picked to continue the evening</h3>
+            </div>
+            <div class="browse-stats">
+              <div class="browse-stat">
+                <span class="browse-stat-label">Results</span>
+                <strong id="series-results-count" class="browse-stat-value">0</strong>
+              </div>
+              <div class="browse-stat">
+                <span class="browse-stat-label">Source</span>
+                <strong id="series-active-source" class="browse-stat-value">All Sources</strong>
+              </div>
+              <div class="browse-stat">
+                <span class="browse-stat-label">Category</span>
+                <strong id="series-active-category" class="browse-stat-value">All Categories</strong>
+              </div>
+            </div>
+          </section>
+
           <div id="series-grid" class="series-grid">
             <div class="empty-state">
               <p>Loading series...</p>
@@ -376,8 +396,11 @@
           <div id="series-details" class="series-details hidden">
             <button class="series-back-btn">← Back to Series</button>
             <div class="series-details-header">
-              <img id="series-poster" src="" alt="" class="series-poster">
+              <div class="series-details-poster-wrap">
+                <img id="series-poster" src="" alt="" class="series-poster">
+              </div>
               <div class="series-info">
+                <span class="browse-kicker">Series details</span>
                 <h3 id="series-title"></h3>
                 <p id="series-plot"></p>
               </div>
@@ -1110,13 +1133,13 @@
   <script src="/js/icons.js"></script>
   <script src="/js/api.js?v=2"></script>
   <script src="/js/contentVariants.js?v=1"></script>
+  <script src="/js/tvMode.js?v=1"></script>
   <script src="/js/components/VideoPlayer.js?v=2"></script>
   <script src="/js/components/ChannelList.js?v=3"></script>
   <script src="/js/components/SourceManager.js?v=2"></script>
   <script src="/js/components/EpgGuide.js?v=2"></script>
   <script src="/js/pages/HomePage.js?v=2"></script>
   <script src="/js/pages/LivePage.js?v=2"></script>
-  <script src="/js/pages/Guide.js?v=2"></script>
   <script src="/js/pages/MoviesPage.js?v=4"></script>
   <script src="/js/pages/SeriesPage.js?v=1"></script>
   <script src="/js/pages/Settings.js?v=2"></script>

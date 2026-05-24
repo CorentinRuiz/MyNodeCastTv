@@ -6,10 +6,20 @@
 class MoviesPage {
     constructor(app) {
         this.app = app;
+        this.page = document.getElementById('page-movies');
         this.container = document.getElementById('movies-grid');
         this.sourceSelect = document.getElementById('movies-source-select');
         this.categorySelect = document.getElementById('movies-category-select');
         this.searchInput = document.getElementById('movies-search');
+        this.hero = document.getElementById('movies-hero');
+        this.heroTitle = document.getElementById('movies-hero-title');
+        this.heroMeta = document.getElementById('movies-hero-meta');
+        this.heroDescription = document.getElementById('movies-hero-description');
+        this.heroPlayBtn = document.getElementById('movies-hero-play');
+        this.heroFavoriteBtn = document.getElementById('movies-hero-favorite');
+        this.resultsCount = document.getElementById('movies-results-count');
+        this.activeSourceLabel = document.getElementById('movies-active-source');
+        this.activeCategoryLabel = document.getElementById('movies-active-category');
 
         this.movies = [];
         this.categories = [];
@@ -21,6 +31,7 @@ class MoviesPage {
         this.observer = null;
         this.favoriteIds = new Set(); // Track favorite movie IDs
         this.showFavoritesOnly = false;
+        this.featuredMovie = null;
 
         this.init();
     }
@@ -57,6 +68,18 @@ class MoviesPage {
             this.showFavoritesOnly = !this.showFavoritesOnly;
             favBtn.classList.toggle('active', this.showFavoritesOnly);
             this.filterAndRender();
+        });
+
+        this.heroPlayBtn?.addEventListener('click', () => {
+            if (this.featuredMovie) {
+                this.selectAndPlayMovie(this.featuredMovie);
+            }
+        });
+
+        this.heroFavoriteBtn?.addEventListener('click', () => {
+            if (this.featuredMovie) {
+                this.toggleFavorite(this.featuredMovie);
+            }
         });
     }
 
@@ -236,6 +259,8 @@ class MoviesPage {
 
         this.currentBatch = 0;
         this.container.innerHTML = '';
+        this.updateBrowseSummary();
+        this.updateHero();
 
         if (this.filteredMovies.length === 0) {
             this.container.innerHTML = '<div class="empty-state"><p>No movies found</p></div>';
@@ -255,6 +280,7 @@ class MoviesPage {
 
         // Start observing loader
         this.observer.observe(loader);
+        window.TVMode?.refresh?.();
     }
 
     renderNextBatch() {
@@ -376,37 +402,157 @@ class MoviesPage {
     async toggleFavorite(movie, btn) {
         const variants = movie.variants || [movie];
         const isFav = ContentVariants.hasFavorite(movie, this.favoriteIds, 'stream_id');
-        const iconSpan = btn.querySelector('.fav-icon');
+        const iconSpan = btn?.querySelector('.fav-icon');
 
         try {
             // Optimistic update
             if (isFav) {
                 variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.stream_id}`));
-                btn.classList.remove('active');
-                btn.title = 'Add to Favorites';
+                if (btn) {
+                    btn.classList.remove('active');
+                    btn.title = 'Add to Favorites';
+                }
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
                 await Promise.all(variants.map(variant => API.favorites.remove(variant.sourceId, variant.stream_id, 'movie').catch(() => null)));
             } else {
                 const preferred = movie.variants?.[0] || movie;
                 this.favoriteIds.add(`${preferred.sourceId}:${preferred.stream_id}`);
-                btn.classList.add('active');
-                btn.title = 'Remove from Favorites';
+                if (btn) {
+                    btn.classList.add('active');
+                    btn.title = 'Remove from Favorites';
+                }
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
                 await API.favorites.add(preferred.sourceId, preferred.stream_id, 'movie');
             }
+            if (this.showFavoritesOnly) {
+                this.filterAndRender();
+                return;
+            }
+            this.syncFavoriteButtons(movie);
         } catch (err) {
             console.error('Error toggling favorite:', err);
             // Revert on error
             if (isFav) {
                 variants.forEach(variant => this.favoriteIds.add(`${variant.sourceId}:${variant.stream_id}`));
-                btn.classList.add('active');
+                if (btn) btn.classList.add('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favorite;
             } else {
                 variants.forEach(variant => this.favoriteIds.delete(`${variant.sourceId}:${variant.stream_id}`));
-                btn.classList.remove('active');
+                if (btn) btn.classList.remove('active');
                 if (iconSpan) iconSpan.innerHTML = Icons.favoriteOutline;
             }
+            this.syncFavoriteButtons(movie);
         }
+    }
+
+    updateBrowseSummary() {
+        if (this.resultsCount) {
+            this.resultsCount.textContent = String(this.filteredMovies.length);
+        }
+        if (this.activeSourceLabel) {
+            this.activeSourceLabel.textContent = this.sourceSelect?.selectedOptions[0]?.textContent || 'All Sources';
+        }
+        if (this.activeCategoryLabel) {
+            this.activeCategoryLabel.textContent = this.categorySelect?.selectedOptions[0]?.textContent || 'All Categories';
+        }
+    }
+
+    updateHero() {
+        this.featuredMovie = this.getFeaturedMovie();
+
+        if (!this.featuredMovie) {
+            this.hero?.style.setProperty('--browse-hero-image', 'none');
+            if (this.heroTitle) this.heroTitle.textContent = 'No movies available';
+            if (this.heroMeta) this.heroMeta.innerHTML = '';
+            if (this.heroDescription) this.heroDescription.textContent = 'Try another source, category, or search term.';
+            if (this.heroPlayBtn) this.heroPlayBtn.disabled = true;
+            if (this.heroFavoriteBtn) {
+                this.heroFavoriteBtn.disabled = true;
+                this.heroFavoriteBtn.textContent = 'Favorite';
+                this.heroFavoriteBtn.classList.remove('active');
+            }
+            return;
+        }
+
+        const movie = this.featuredMovie;
+        const backdrop = this.getBackdrop(movie);
+        const year = movie.year || movie.releaseDate?.substring(0, 4);
+        const variantCount = movie.variants?.length || 1;
+        const isFav = ContentVariants.hasFavorite(movie, this.favoriteIds, 'stream_id');
+
+        this.hero?.style.setProperty('--browse-hero-image', backdrop ? `url("${backdrop}")` : 'none');
+        if (this.heroTitle) this.heroTitle.textContent = movie.displayName || movie.name || 'Featured movie';
+        if (this.heroMeta) {
+            this.heroMeta.innerHTML = [
+                year ? `<span>${year}</span>` : '',
+                movie.rating ? `<span>${Icons.star} ${movie.rating}</span>` : '',
+                variantCount > 1 ? `<span>${variantCount} versions</span>` : '',
+                this.sourceSelect?.selectedOptions[0]?.textContent && this.sourceSelect.value ? `<span>${this.sourceSelect.selectedOptions[0].textContent}</span>` : ''
+            ].filter(Boolean).join('');
+        }
+        if (this.heroDescription) {
+            this.heroDescription.textContent = movie.plot || 'A featured pick from your movie library.';
+        }
+        if (this.heroPlayBtn) this.heroPlayBtn.disabled = false;
+        if (this.heroFavoriteBtn) {
+            this.heroFavoriteBtn.disabled = false;
+            this.heroFavoriteBtn.textContent = isFav ? 'Remove favorite' : 'Favorite';
+            this.heroFavoriteBtn.classList.toggle('active', isFav);
+        }
+    }
+
+    getFeaturedMovie() {
+        if (this.filteredMovies.length === 0) {
+            return null;
+        }
+
+        const scoredMovies = [...this.filteredMovies].sort((a, b) => {
+            const ratingA = parseFloat(a.rating) || 0;
+            const ratingB = parseFloat(b.rating) || 0;
+            const yearA = parseInt(a.year || a.releaseDate?.substring(0, 4), 10) || 0;
+            const yearB = parseInt(b.year || b.releaseDate?.substring(0, 4), 10) || 0;
+            return (ratingB - ratingA) || (yearB - yearA);
+        });
+
+        return scoredMovies[0];
+    }
+
+    getBackdrop(movie) {
+        const candidates = [movie.backdrop_path, movie.backdrop, movie.cover_big, movie.stream_icon, movie.cover];
+        const backdrop = candidates.find(Boolean);
+
+        if (Array.isArray(backdrop)) {
+            return backdrop[0] || '';
+        }
+
+        if (typeof backdrop === 'string' && backdrop.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(backdrop);
+                return Array.isArray(parsed) ? parsed[0] || '' : backdrop;
+            } catch (err) {
+                return backdrop;
+            }
+        }
+
+        return backdrop || '';
+    }
+
+    syncFavoriteButtons(movie) {
+        this.updateHero();
+
+        if (!movie) {
+            return;
+        }
+
+        const isFav = ContentVariants.hasFavorite(movie, this.favoriteIds, 'stream_id');
+        this.container.querySelectorAll(`[data-movie-id="${movie.stream_id}"] .favorite-btn`).forEach((button) => {
+            button.classList.toggle('active', isFav);
+            button.title = isFav ? 'Remove from Favorites' : 'Add to Favorites';
+            const icon = button.querySelector('.fav-icon');
+            if (icon) {
+                icon.innerHTML = isFav ? Icons.favorite : Icons.favoriteOutline;
+            }
+        });
     }
 }
 
